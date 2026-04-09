@@ -9,6 +9,36 @@ import "./InterestRateModel.sol";
 import "./ExponentialNoError.sol";
 
 /**
+ * @notice Utility helpers for packing timestamps into multiple 32-bit storage fields.
+ * @dev The comptroller stores the most recent block timestamp in 32-bit chunks
+ *      to preserve compatibility with the original storage layout while making
+ *      it easy to extend the stored precision in future upgrades.
+ */
+library BlockNumberLib {
+    uint256 internal constant BLOCK_LOWER_BITS = 32;
+    uint256 internal constant BLOCK_UPPER_BITS = 32;
+    uint256 internal constant BLOCK_TOTAL_BITS = BLOCK_LOWER_BITS + BLOCK_UPPER_BITS;
+    uint256 internal constant BLOCK_LOWER_MASK = type(uint32).max;
+    uint256 internal constant BLOCK_UPPER_MASK = type(uint32).max;
+
+    /**
+     * @dev Limits packed timestamp to 64 bits so older deployments know when they
+     *      must be upgraded to add an additional storage chunk.
+     */
+    uint256 internal constant BLOCK_MAX_VALUE = (uint256(1) << BLOCK_TOTAL_BITS) - 1;
+
+    function split(uint256 value) internal pure returns (uint32 lower, uint32 upper) {
+        require(value <= BLOCK_MAX_VALUE, "block timestamp exceeds packed range");
+        lower = uint32(value & BLOCK_LOWER_MASK);
+        upper = uint32((value >> BLOCK_LOWER_BITS) & BLOCK_UPPER_MASK);
+    }
+
+    function combine(uint32 lower, uint32 upper) internal pure returns (uint256) {
+        return (uint256(upper) << BLOCK_LOWER_BITS) | uint256(lower);
+    }
+}
+
+/**
  * @title Compound's CToken Contract
  * @notice Abstract base for CTokens
  * @author Compound

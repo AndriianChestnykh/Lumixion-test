@@ -1074,18 +1074,16 @@ contract ComptrollerG7 is ComptrollerV5Storage, ComptrollerInterface, Comptrolle
             Market storage market = markets[address(cToken)];
             require(market.isListed == true, "comp market is not listed");
 
-            if (compSupplyState[address(cToken)].index == 0 && compSupplyState[address(cToken)].block == 0) {
-                compSupplyState[address(cToken)] = CompMarketState({
-                    index: compInitialIndex,
-                    block: safe32(getBlockNumber(), "block number exceeds 32 bits")
-                });
+            CompMarketState storage supplyStateRef = compSupplyState[address(cToken)];
+            if (supplyStateRef.index == 0 && _getCompMarketStateBlock(supplyStateRef) == 0) {
+                supplyStateRef.index = compInitialIndex;
+                _setCompMarketStateBlock(supplyStateRef, getBlockNumber());
             }
 
-            if (compBorrowState[address(cToken)].index == 0 && compBorrowState[address(cToken)].block == 0) {
-                compBorrowState[address(cToken)] = CompMarketState({
-                    index: compInitialIndex,
-                    block: safe32(getBlockNumber(), "block number exceeds 32 bits")
-                });
+            CompMarketState storage borrowStateRef = compBorrowState[address(cToken)];
+            if (borrowStateRef.index == 0 && _getCompMarketStateBlock(borrowStateRef) == 0) {
+                borrowStateRef.index = compInitialIndex;
+                _setCompMarketStateBlock(borrowStateRef, getBlockNumber());
             }
         }
 
@@ -1093,6 +1091,16 @@ contract ComptrollerG7 is ComptrollerV5Storage, ComptrollerInterface, Comptrolle
             compSpeeds[address(cToken)] = compSpeed;
             emit CompSpeedUpdated(cToken, compSpeed);
         }
+    }
+
+    function _setCompMarketStateBlock(CompMarketState storage state, uint blockNumber) internal {
+        (uint32 lowerBits, uint32 upperBits) = BlockNumberLib.split(blockNumber);
+        state.block = lowerBits;
+        state.blockUpper = upperBits;
+    }
+
+    function _getCompMarketStateBlock(CompMarketState storage state) internal view returns (uint) {
+        return BlockNumberLib.combine(state.block, state.blockUpper);
     }
 
     /**
@@ -1103,18 +1111,16 @@ contract ComptrollerG7 is ComptrollerV5Storage, ComptrollerInterface, Comptrolle
         CompMarketState storage supplyState = compSupplyState[cToken];
         uint supplySpeed = compSpeeds[cToken];
         uint blockNumber = getBlockNumber();
-        uint deltaBlocks = sub_(blockNumber, uint(supplyState.block));
+        uint deltaBlocks = sub_(blockNumber, _getCompMarketStateBlock(supplyState));
         if (deltaBlocks > 0 && supplySpeed > 0) {
             uint supplyTokens = CToken(cToken).totalSupply();
             uint compAccrued = mul_(deltaBlocks, supplySpeed);
             Double memory ratio = supplyTokens > 0 ? fraction(compAccrued, supplyTokens) : Double({mantissa: 0});
             Double memory index = add_(Double({mantissa: supplyState.index}), ratio);
-            compSupplyState[cToken] = CompMarketState({
-                index: safe224(index.mantissa, "new index exceeds 224 bits"),
-                block: safe32(blockNumber, "block number exceeds 32 bits")
-            });
+            supplyState.index = safe224(index.mantissa, "new index exceeds 224 bits");
+            _setCompMarketStateBlock(supplyState, blockNumber);
         } else if (deltaBlocks > 0) {
-            supplyState.block = safe32(blockNumber, "block number exceeds 32 bits");
+            _setCompMarketStateBlock(supplyState, blockNumber);
         }
     }
 
@@ -1126,18 +1132,16 @@ contract ComptrollerG7 is ComptrollerV5Storage, ComptrollerInterface, Comptrolle
         CompMarketState storage borrowState = compBorrowState[cToken];
         uint borrowSpeed = compSpeeds[cToken];
         uint blockNumber = getBlockNumber();
-        uint deltaBlocks = sub_(blockNumber, uint(borrowState.block));
+        uint deltaBlocks = sub_(blockNumber, _getCompMarketStateBlock(borrowState));
         if (deltaBlocks > 0 && borrowSpeed > 0) {
             uint borrowAmount = div_(CToken(cToken).totalBorrows(), marketBorrowIndex);
             uint compAccrued = mul_(deltaBlocks, borrowSpeed);
             Double memory ratio = borrowAmount > 0 ? fraction(compAccrued, borrowAmount) : Double({mantissa: 0});
             Double memory index = add_(Double({mantissa: borrowState.index}), ratio);
-            compBorrowState[cToken] = CompMarketState({
-                index: safe224(index.mantissa, "new index exceeds 224 bits"),
-                block: safe32(blockNumber, "block number exceeds 32 bits")
-            });
+            borrowState.index = safe224(index.mantissa, "new index exceeds 224 bits");
+            _setCompMarketStateBlock(borrowState, blockNumber);
         } else if (deltaBlocks > 0) {
-            borrowState.block = safe32(blockNumber, "block number exceeds 32 bits");
+            _setCompMarketStateBlock(borrowState, blockNumber);
         }
     }
 
