@@ -98,8 +98,11 @@ contract ComptrollerV3Storage is ComptrollerV2Storage {
         // The market's last updated compBorrowIndex or compSupplyIndex
         uint224 index;
 
-        // The block number the index was last updated at
+        // The lower 32 bits of the block timestamp when the index was last updated
         uint32 block;
+
+        // The next 32 bits of the block timestamp (more chunks can be added in future upgrades)
+        uint32 blockUpper;
     }
 
     /// @notice A list of all markets
